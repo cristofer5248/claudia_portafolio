@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Columns: Cristal, Perla y Zafiro</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+        
+        body {
+            background: #090b11;
+            color: #fff;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 10px;
+        }
+
+        .game-wrapper {
+            display: flex;
+            flex-direction: row;
+            align-items: flex-start;
+            gap: 20px;
+            background: #111424;
+            padding: 20px;
+            border-radius: 10px;
+            border: 3px solid #1f253d;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+        }
+
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            height: 455px;
+            width: 110px;
+        }
+
+        .panel {
+            background: #000;
+            border: 2px solid #3a446e;
+            padding: 10px;
+            text-align: center;
+            border-radius: 5px;
+        }
+
+        .panel h3 { font-size: 0.8rem; color: #00e5ff; margin-bottom: 5px; text-transform: uppercase; }
+        .panel div { font-size: 1.2rem; font-weight: bold; }
+
+        #next-canvas {
+            background: #000;
+            display: block;
+            margin: 5px auto 0 auto;
+            border: 1px solid #222;
+        }
+
+        .canvas-area { position: relative; }
+
+        canvas#gameCanvas {
+            background: #000;
+            border: 4px solid #2a3352;
+            display: block;
+            box-shadow: 0 0 15px rgba(0, 229, 255, 0.2);
+        }
+
+        /* Controles Táctiles estilo Arcade */
+        .controls {
+            margin-top: 15px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            width: 100%;
+            max-width: 340px;
+        }
+
+        .btn {
+            background: #1a1f33;
+            border: 2px solid #3a446e;
+            color: #fff;
+            font-size: 1.8rem;
+            padding: 15px 0;
+            border-radius: 12px;
+            text-align: center;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            touch-action: manipulation;
+        }
+
+        .btn:active {
+            background: #00e5ff;
+            color: #000;
+            border-color: #fff;
+        }
+
+        .btn-up { grid-column: 2; background: #2e385c; } /* Botón de rotar destaca */
+        .btn-left { grid-column: 1; }
+        .btn-down { grid-column: 2; }
+        .btn-right { grid-column: 3; }
+
+        #game-over {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #ff3366;
+            font-size: 1.5rem;
+            font-weight: bold;
+            border-radius: 4px;
+            display: none;
+        }
+
+        #game-over button {
+            margin-top: 15px;
+            padding: 8px 15px;
+            background: #00e5ff;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-wrapper">
+        <div class="sidebar">
+            <div class="panel">
+                <h3>Next</h3>
+                <canvas id="next-canvas" width="35" height="105"></canvas>
+            </div>
+            <div class="panel">
+                <h3>Score</h3>
+                <div id="score">0</div>
+            </div>
+            <div class="panel">
+                <h3>Level</h3>
+                <div id="level">0</div>
+            </div>
+        </div>
+
+        <div class="canvas-area">
+            <canvas id="gameCanvas" width="210" height="455"></canvas>
+            <div id="game-over">
+                <div>GAME OVER</div>
+                <button onclick="resetGame()">RESTART</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="btn btn-up" id="ctrl-up">↻</div>
+        <div class="btn btn-left" id="ctrl-left">←</div>
+        <div class="btn btn-down" id="ctrl-down">↓</div>
+        <div class="btn btn-right" id="ctrl-right">→</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const nextCanvas = document.getElementById('next-canvas');
+        const nextCtx = nextCanvas.getContext('2d');
+
+        const scoreTxt = document.getElementById('score');
+        const levelTxt = document.getElementById('level');
+        const gameOverScreen = document.getElementById('game-over');
+
+        // Dimensiones exactas del estilo Columns clásico
+        const COLS = 6;
+        const ROWS = 13;
+        const SIZE = 35; // px por celda
+
+        let board = [];
+        let score = 0;
+        let level = 0;
+        let gameInterval;
+        let isGameOver = false;
+
+        // Definición de las 3 gemas solicitadas
+        const GEMS = {
+            1: { name: 'Cristal', c1: '#FFFFFF', c2: '#B2EBF2', shape: 'diamond' },
+            2: { name: 'Perla',   c1: '#FFF0F5', c2: '#FF8DA1', shape: 'circle' },
+            3: { name: 'Safiro',  c1: '#00E5FF', c2: '#0D47A1', shape: 'hexagon' }
+        };
+
+        let currentPiece = { x: 0, y: 0, gems: [] };
+        let nextPiece = [];
+
+        function initBoard() {
+            for (let r = 0; r < ROWS; r++) {
+                board[r] = Array(COLS).fill(0);
+            }
+        }
+
+        function randomGem() {
+            return Math.floor(Math.random() * 3) + 1;
+        }
+
+        function createPiece() {
+            return [randomGem(), randomGem(), randomGem()]; // Trío vertical de joyas
+        }
+
+        // Renderiza cada joya con efectos visuales facetados
+        function drawGem(context, x, y, type, size = SIZE) {
+            if (type === 0) return;
+            const gem = GEMS[type];
+            const cx = x * size;
+            const cy = y * size;
+
+            let grad = context.createLinearGradient(cx, cy, cx + size, cy + size);
+            grad.addColorStop(0, gem.c1);
+            grad.addColorStop(1, gem.c2);
+            context.fillStyle = grad;
+
+            context.beginPath();
+            if (gem.shape === 'diamond') { // Cristal
+                context.moveTo(cx + size/2, cy + 3);
+                context.lineTo(cx + size - 3, cy + size/2);
+                context.lineTo(cx + size/2, cy + size - 3);
+                context.lineTo(cx + 3, cy + size/2);
+            } else if (gem.shape === 'circle') { // Perla
+                context.arc(cx + size/2, cy + size/2, size/2 - 3, 0, Math.PI * 2);
+            } else { // Zafiro Hexagonal
+                context.moveTo(cx + size/2, cy + 2);
+                context.lineTo(cx + size - 3, cy + size/3);
+                context.lineTo(cx + size - 3, cy + (size*2)/3);
+                context.lineTo(cx + size/2, cy + size - 2);
+                context.lineTo(cx + 3, cy + (size*2)/3);
+                context.lineTo(cx + 3, cy + size/3);
+            }
+            context.closePath();
+            context.fill();
+
+            // Brillo reflectante blanco interno
+            context.strokeStyle = 'rgba(255,255,255,0.6)';
+            context.lineWidth = 2;
+            context.stroke();
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Cuadrícula de fondo retro sutil
+            ctx.strokeStyle = '#161a2e';
+            ctx.lineWidth = 1;
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    ctx.strokeRect(c * SIZE, r * SIZE, SIZE, SIZE);
+                    if (board[r][c] !== 0) drawGem(ctx, c, r, board[r][c]);
+                }
+            }
+
+            // Dibujar la pieza activa cayendo
+            if (!isGameOver) {
+                for (let i = 0; i < 3; i++) {
+                    drawGem(ctx, currentPiece.x, currentPiece.y + i, currentPiece.gems[i]);
+                }
+            }
+        }
+
+        function drawNext() {
+            nextCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+            for (let i = 0; i < 3; i++) {
+                drawGem(nextCtx, 0, i, nextPiece[i], 35);
+            }
+        }
+
+        // Sistema de rotación/ciclo: el elemento inferior sube a la cima
+        function rotatePiece() {
+            if (isGameOver) return;
+            let last = currentPiece.gems.pop();
+            currentPiece.gems.unshift(last);
+            draw();
+        }
+
+        function moveLeft() {
+            if (currentPiece.x > 0 && !checkCollision(currentPiece.x - 1, currentPiece.y)) {
+                currentPiece.x--;
+                draw();
+            }
+        }
+
+        function moveRight() {
+            if (currentPiece.x < COLS - 1 && !checkCollision(currentPiece.x + 1, currentPiece.y)) {
+                currentPiece.x++;
+                draw();
+            }
+        }
+
+        function moveDown() {
+            if (isGameOver) return;
+            if (!checkCollision(currentPiece.x, currentPiece.y + 1)) {
+                currentPiece.y++;
+            } else {
+                lockPiece();
+                processMatches();
+                spawnPiece();
+            }
+            draw();
+        }
+
+        function checkCollision(nx, ny) {
+            // Revisa si la parte baja de la columna de 3 toca el suelo o toca otra gema
+            if (ny + 2 >= ROWS) return true;
+            for (let i = 0; i < 3; i++) {
+                if (ny + i >= 0 && board[ny + i][nx] !== 0) return true;
+            }
+            return false;
+        }
+
+        function lockPiece() {
+            for (let i = 0; i < 3; i++) {
+                if (currentPiece.y + i >= 0) {
+                    board[currentPiece.y + i][currentPiece.x] = currentPiece.gems[i];
+                }
+            }
+        }
+
+        function spawnPiece() {
+            currentPiece.x = 2; // Columna central
+            currentPiece.y = 0;
+            currentPiece.gems = [...nextPiece];
+            nextPiece = createPiece();
+            drawNext();
+
+            // Si al salir ya colisiona, se acabó el juego
+            if (board[0][2] !== 0 || board[1][2] !== 0 || board[2][2] !== 0) {
+                isGameOver = true;
+                gameOverScreen.style.display = 'flex';
+                clearInterval(gameInterval);
+            }
+        }
+
+        // Lógica algorítmica Match-3: Horizontales, Verticales y Diagonales
+        function processMatches() {
+            let clearedSomething = true;
+
+            while (clearedSomething) {
+                let toDestroy = Array(ROWS).fill(null).map(() => Array(COLS).fill(false));
+                clearedSomething = false;
+
+                // 1. Horizontales
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS - 2; c++) {
+                        let g = board[r][c];
+                        if (g !== 0 && g === board[r][c+1] && g === board[r][c+2]) {
+                            toDestroy[r][c] = toDestroy[r][c+1] = toDestroy[r][c+2] = true;
+                            clearedSomething = true;
+                        }
+                    }
+                }
+
+                // 2. Verticales
+                for (let c = 0; c < COLS; c++) {
+                    for (let r = 0; r < ROWS - 2; r++) {
+                        let g = board[r][c];
+                        if (g !== 0 && g === board[r+1][c] && g === board[r+2][c]) {
+                            toDestroy[r][c] = toDestroy[r+1][c] = toDestroy[r+2][c] = true;
+                            clearedSomething = true;
+                        }
+                    }
+                }
+
+                // 3. Diagonales descendentes (\)
+                for (let r = 0; r < ROWS - 2; r++) {
+                    for (let c = 0; c < COLS - 2; c++) {
+                        let g = board[r][c];
+                        if (g !== 0 && g === board[r+1][c+1] && g === board[r+2][c+2]) {
+                            toDestroy[r][c] = toDestroy[r+1][c+1] = toDestroy[r+2][c+2] = true;
+                            clearedSomething = true;
+                        }
+                    }
+                }
+
+                // 4. Diagonales ascendentes (/)
+                for (let r = 2; r < ROWS; r++) {
+                    for (let c = 0; c < COLS - 2; c++) {
+                        let g = board[r][c];
+                        if (g !== 0 && g === board[r-1][c+1] && g === board[r-2][c+2]) {
+                            toDestroy[r][c] = toDestroy[r-1][c+1] = toDestroy[r-2][c+2] = true;
+                            clearedSomething = true;
+                        }
+                    }
+                }
+
+                if (clearedSomething) {
+                    // Borrar marcados y sumar puntos
+                    for (let r = 0; r < ROWS; r++) {
+                        for (let c = 0; c < COLS; c++) {
+                            if (toDestroy[r][c]) {
+                                board[r][c] = 0;
+                                score += 10;
+                            }
+                        }
+                    }
+                    scoreTxt.innerText = score;
+                    level = Math.floor(score / 300);
+                    levelTxt.innerText = level;
+
+                    // Aplicar gravedad inmediata para colapsar los espacios vacíos
+                    applyGravity();
+                }
+            }
+        }
+
+        function applyGravity() {
+            for (let c = 0; c < COLS; c++) {
+                let writeY = ROWS - 1;
+                for (let r = ROWS - 1; r >= 0; r--) {
+                    if (board[r][c] !== 0) {
+                        board[writeY][c] = board[r][c];
+                        if (writeY !== r) board[r][c] = 0;
+                        writeY--;
+                    }
+                }
+            }
+        }
+
+        // --- SISTEMA DE ENLACE DE CONTROLES ---
+        
+        // Teclado físico
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowUp')    rotatePiece();
+            if (e.key === 'ArrowLeft')  moveLeft();
+            if (e.key === 'ArrowRight') moveRight();
+            if (e.key === 'ArrowDown')  moveDown();
+        });
+
+        // Eventos táctiles y clics asignados a los botones del panel inferior
+        const attachControl = (id, action) => {
+            const element = document.getElementById(id);
+            const trigger = (e) => { e.preventDefault(); action(); };
+            element.addEventListener('touchstart', trigger);
+            element.addEventListener('mousedown', trigger);
+        };
+
+        attachControl('ctrl-up', rotatePiece);
+        attachControl('ctrl-left', moveLeft);
+        attachControl('ctrl-right', moveRight);
+        attachControl('ctrl-down', moveDown);
+
+        function resetGame() {
+            initBoard();
+            score = 0;
+            level = 0;
+            isGameOver = false;
+            scoreTxt.innerText = score;
+            levelTxt.innerText = level;
+            gameOverScreen.style.display = 'none';
+            
+            nextPiece = createPiece();
+            spawnPiece();
+            
+            clearInterval(gameInterval);
+            gameInterval = setInterval(moveDown, Math.max(150, 700 - level * 80));
+            draw();
+        }
+
+        // Ejecución inicial
+        resetGame();
+    </script>
+</body>
+</html>

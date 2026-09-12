@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Carrera del Espíritu</title>
+<style>
+  :root{
+    --bg-deep:#12142b;
+    --bg-mid:#1c2145;
+    --lane:#232a55;
+    --lane-edge:#3a4380;
+    --gold:#f4c542;
+    --gold-dark:#c99a1e;
+    --paper:#f2ead6;
+    --ink:#1b1b26;
+    --danger:#e2543f;
+    --ok:#59c97a;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none;}
+  html,body{
+    margin:0; padding:0; height:100%; background:var(--bg-deep);
+    font-family:'Courier New', monospace;
+    overflow:hidden; touch-action:none;
+  }
+  #app{
+    position:relative;
+    width:100%; height:100%;
+    max-width:460px; margin:0 auto;
+    display:flex; flex-direction:column;
+    background:var(--bg-deep);
+  }
+
+  /* ---------- PANTALLAS ---------- */
+  .screen{
+    position:absolute; inset:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:16px; padding:24px;
+    background:radial-gradient(ellipse at 50% 20%, var(--bg-mid), var(--bg-deep));
+    z-index:10;
+  }
+  .hidden{display:none !important;}
+
+  .titulo-pixel{
+    font-size:26px; color:var(--gold); text-align:center; line-height:1.4;
+    text-shadow: 2px 2px 0 var(--gold-dark), 4px 4px 0 rgba(0,0,0,.4);
+    letter-spacing:1px;
+  }
+  .sub-pixel{
+    color:var(--paper); font-size:12px; text-align:center; opacity:.8; max-width:280px;
+  }
+
+  .campo{
+    display:flex; flex-direction:column; gap:6px; width:100%; max-width:280px;
+  }
+  .campo label{color:var(--paper); font-size:11px; letter-spacing:1px;}
+  .campo input[type=text]{
+    background:var(--paper); border:3px solid var(--gold-dark); color:var(--ink);
+    padding:10px; font-family:'Courier New', monospace; font-size:15px; outline:none;
+  }
+
+  .selector-personaje{ display:flex; gap:10px; }
+  .opcion-personaje{
+    flex:1; border:3px solid var(--lane-edge); background:var(--lane);
+    padding:10px 6px; display:flex; flex-direction:column; align-items:center; gap:6px;
+    color:var(--paper); font-size:11px; cursor:pointer;
+  }
+  .opcion-personaje.selec{ border-color:var(--gold); background:#2c3468; }
+  .opcion-personaje canvas{ image-rendering:pixelated; width:56px; height:56px; }
+
+  .btn-pixel{
+    background:var(--gold); color:var(--ink); border:none;
+    border-bottom:5px solid var(--gold-dark);
+    padding:14px 28px; font-family:'Courier New', monospace; font-weight:bold;
+    font-size:16px; letter-spacing:2px; cursor:pointer;
+  }
+  .btn-pixel:active{ transform:translateY(3px); border-bottom-width:2px; }
+
+  .lista-frutos{
+    display:flex; flex-wrap:wrap; gap:6px; justify-content:center; max-width:320px;
+  }
+  .fruto-chip{
+    font-size:9px; color:var(--bg-deep); background:var(--ok);
+    padding:3px 6px; border:2px solid #2e7a45;
+  }
+
+  /* ---------- HUD ---------- */
+  #hud{
+    position:absolute; top:0; left:0; right:0; z-index:5;
+    display:flex; justify-content:space-between; align-items:center;
+    padding:8px 10px; color:var(--paper); font-size:12px;
+    background:linear-gradient(rgba(10,10,25,.85), rgba(10,10,25,0));
+    pointer-events:none;
+  }
+  #hud .caja{
+    background:rgba(0,0,0,.35); border:2px solid var(--lane-edge);
+    padding:4px 8px; text-align:center; line-height:1.3;
+  }
+  #hud .caja b{ display:block; font-size:14px; color:var(--gold); }
+
+  /* ---------- CANVAS ---------- */
+  #juego-wrap{ position:relative; flex:1; width:100%; overflow:hidden; }
+  canvas#juego{
+    position:absolute; top:0; left:0; width:100%; height:100%;
+    image-rendering:pixelated;
+    background:var(--bg-mid);
+  }
+
+  /* mensaje flotante de atajo / choque */
+  #aviso{
+    position:absolute; top:38%; left:50%; transform:translate(-50%,-50%);
+    font-size:22px; color:var(--gold); text-shadow:2px 2px 0 #000;
+    z-index:6; pointer-events:none; opacity:0; transition:opacity .15s;
+    text-align:center;
+  }
+
+  /* ---------- CONTROLES ---------- */
+  #controles{
+    position:absolute; bottom:0; left:0; right:0; z-index:5;
+    display:flex; gap:10px; padding:14px; padding-bottom:calc(14px + env(safe-area-inset-bottom));
+    background:linear-gradient(rgba(10,10,25,0), rgba(10,10,25,.9));
+  }
+  .btn-dir{
+    flex:1; height:78px; border:3px solid var(--gold-dark);
+    background:rgba(244,197,66,.18); color:var(--gold);
+    font-size:30px; display:flex; align-items:center; justify-content:center;
+    border-radius:6px;
+  }
+  .btn-dir:active{ background:rgba(244,197,66,.4); }
+
+  /* ---------- FIN ---------- */
+  #fin .resultado{
+    font-size:15px; color:var(--paper); text-align:center; line-height:1.8;
+  }
+  #fin .resultado b{ color:var(--gold); font-size:20px; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- PANTALLA INICIO -->
+  <div id="pantalla-inicio" class="screen">
+    <div class="titulo-pixel">CARRERA<br>DEL ESPÍRITU</div>
+    <div class="sub-pixel">Corre 2 minutos, esquiva los obstáculos moviéndote de carril y recoge los frutos del Espíritu en el camino.</div>
+
+    <div class="campo">
+      <label>NOMBRE DEL CORREDOR</label>
+      <input type="text" id="input-nombre" maxlength="14" placeholder="Escribe tu nombre">
+    </div>
+
+    <div class="campo">
+      <label>ELIGE TU PERSONAJE</label>
+      <div class="selector-personaje">
+        <div class="opcion-personaje selec" data-tipo="joven">
+          <canvas width="56" height="56" data-preview="joven"></canvas>
+          <span>MUJER</span>
+        </div>
+        <div class="opcion-personaje" data-tipo="hombre">
+          <canvas width="56" height="56" data-preview="hombre"></canvas>
+          <span>HOMBRE</span>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn-pixel" id="btn-iniciar">INICIAR CARRERA</button>
+
+    <div class="lista-frutos" id="lista-frutos-inicio"></div>
+  </div>
+
+  <!-- PANTALLA JUEGO -->
+  <div id="pantalla-juego" class="screen hidden" style="padding:0; justify-content:flex-start;">
+    <div id="hud">
+      <div class="caja">TIEMPO<b id="hud-tiempo">2:00</b></div>
+      <div class="caja">CORREDOR<b id="hud-nombre">-</b></div>
+      <div class="caja">PASOS<b id="hud-pasos">0</b></div>
+    </div>
+    <div id="juego-wrap">
+      <canvas id="juego"></canvas>
+      <div id="aviso"></div>
+    </div>
+    <div id="controles">
+      <div class="btn-dir" id="btn-izq">◀</div>
+      <div class="btn-dir" id="btn-der">▶</div>
+    </div>
+  </div>
+
+  <!-- PANTALLA FIN -->
+  <div id="pantalla-fin" class="screen hidden">
+    <div class="titulo-pixel" style="font-size:20px;">¡TIEMPO CUMPLIDO!</div>
+    <div class="resultado">
+      <span id="fin-nombre">-</span> llegó hasta el paso<br>
+      <b id="fin-pasos">0</b><br>
+      Frutos recogidos: <b id="fin-frutos">0</b><br>
+      Atajos usados: <b id="fin-atajos">0</b>
+    </div>
+    <button class="btn-pixel" id="btn-reintentar">CORRER DE NUEVO</button>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* =================== CONFIG =================== */
+  const FRUTOS = ["Amor","Gozo","Paz","Paciencia","Benignidad","Bondad","Fe","Mansedumbre","Templanza"];
+  const DURACION_TOTAL = 120; // segundos
+  const NUM_CARRILES = 3;
+  const ANCHO_LOGICO = 300;
+  const ALTO_LOGICO  = 500;
+
+  const anchoCarril = ANCHO_LOGICO / NUM_CARRILES;
+
+  /* =================== ESTADO =================== */
+  let estado = {
+    nombre: "",
+    tipoPersonaje: "joven",
+    carrilJugador: 1,
+    carrilObjetivo: 1,
+    xJugador: 0,
+    pasos: 0,
+    frutosRecogidos: 0,
+    atajosUsados: 0,
+    tiempoRestante: DURACION_TOTAL,
+    velocidadBase: 143,      // px lógicos / seg de "scroll" (+10%)
+    corriendo: false,
+    entidades: [],           // obstaculos e items
+    ultimoSpawn: 0,
+    intervaloSpawn: 0.82,
+    parpadeo: 0,
+    bonusPasosAnim: 0,
+    enAtajo: false,
+    atajoTimer: 0,
+    atajoDuracion: 1.0,
+    atajoPasosPendientes: 0,
+    dashOffsetY: 0
+  };
+
+  /* =================== CANVAS SETUP =================== */
+  const canvas = document.getElementById('juego');
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+
+  function ajustarCanvas(){
+    const wrap = document.getElementById('juego-wrap');
+    const rect = wrap.getBoundingClientRect();
+    canvas.width = rect.width;
+    canvas.height = rect.height;
+  }
+  window.addEventListener('resize', ajustarCanvas);
+
+  /* Escala lógica -> pixeles reales */
+  function escala(){
+    return {
+      sx: canvas.width / ANCHO_LOGICO,
+      sy: canvas.height / ALTO_LOGICO
+    };
+  }
+
+  /* =================== PREVIEW PERSONAJES EN MENU =================== */
+  function dibujarSpritePersonaje(c, tipo, frame){
+    const ctx2 = c.getContext('2d');
+    ctx2.clearRect(0,0,c.width,c.height);
+    dibujarPersonajePixel(ctx2, tipo, c.width/2, c.height/2, c.width/20, frame||0);
+  }
+
+  // Dibuja un personaje "bits" (bloques) centrado en (cx,cy), con escala px por unidad.
+  function dibujarPersonajePixel(context, tipo, cx, cy, u, frame){
+    context.save();
+    context.translate(cx, cy);
+    const pierna = (Math.floor(frame/6) % 2 === 0) ? 1 : -1;
+
+    const pielColor   = "#f0c090";
+    const cabelloColor= tipo === "joven" ? "#5a3320" : "#2b2b2b";
+    const ropaColor   = tipo === "joven" ? "#e2543f" : "#2f6bd1";
+    const pantalonColor = tipo === "joven" ? "#3a3a55" : "#22314f";
+
+    // sombra
+    context.fillStyle = "rgba(0,0,0,.35)";
+    context.fillRect(-7*u/8, 13*u/8, 14*u/8, 3*u/8);
+
+    // piernas
+    context.fillStyle = pantalonColor;
+    context.fillRect(-6*u/8, 6*u/8 + (pierna>0?1*u/8:0), 5*u/8, 8*u/8);
+    context.fillRect( 1*u/8, 6*u/8 + (pierna<0?1*u/8:0), 5*u/8, 8*u/8);
+
+    // torso
+    context.fillStyle = ropaColor;
+    context.fillRect(-7*u/8, -3*u/8, 14*u/8, 10*u/8);
+
+    // brazos
+    context.fillStyle = pielColor;
+    context.fillRect(-9*u/8, -2*u/8, 3*u/8, 7*u/8);
+    context.fillRect( 6*u/8, -2*u/8, 3*u/8, 7*u/8);
+
+    // cabeza
+    context.fillStyle = pielColor;
+    context.fillRect(-5*u/8, -12*u/8, 10*u/8, 9*u/8);
+
+    // cabello
+    context.fillStyle = cabelloColor;
+    if(tipo === "joven"){
+      context.fillRect(-6*u/8, -13*u/8, 12*u/8, 4*u/8);
+      context.fillRect(-6*u/8, -9*u/8, 3*u/8, 8*u/8);
+      context.fillRect( 3*u/8, -9*u/8, 3*u/8, 8*u/8);
+    } else {
+      context.fillRect(-6*u/8, -13*u/8, 12*u/8, 3*u/8);
+    }
+
+    // ojos
+    context.fillStyle = "#1b1b26";
+    context.fillRect(-3*u/8, -8*u/8, 2*u/8, 2*u/8);
+    context.fillRect( 2*u/8, -8*u/8, 2*u/8, 2*u/8);
+
+    context.restore();
+  }
+
+  document.querySelectorAll('canvas[data-preview]').forEach(c=>{
+    dibujarSpritePersonaje(c, c.dataset.preview, 0);
+  });
+
+  /* Lista de frutos en pantalla inicio */
+  const listaFrutosDiv = document.getElementById('lista-frutos-inicio');
+  FRUTOS.forEach(f=>{
+    const chip = document.createElement('div');
+    chip.className = 'fruto-chip';
+    chip.textContent = f;
+    listaFrutosDiv.appendChild(chip);
+  });
+
+  /* =================== SELECCIÓN DE PERSONAJE =================== */
+  document.querySelectorAll('.opcion-personaje').forEach(op=>{
+    op.addEventListener('click', ()=>{
+      document.querySelectorAll('.opcion-personaje').forEach(o=>o.classList.remove('selec'));
+      op.classList.add('selec');
+      estado.tipoPersonaje = op.dataset.tipo;
+    });
+  });
+
+  /* =================== NAVEGACIÓN DE PANTALLAS =================== */
+  const pInicio = document.getElementById('pantalla-inicio');
+  const pJuego  = document.getElementById('pantalla-juego');
+  const pFin    = document.getElementById('pantalla-fin');
+
+  document.getElementById('btn-iniciar').addEventListener('click', ()=>{
+    const nombreInput = document.getElementById('input-nombre').value.trim();
+    estado.nombre = nombreInput.length ? nombreInput.slice(0,14) : (estado.tipoPersonaje === "joven" ? "Corredora" : "Corredor");
+    iniciarJuego();
+  });
+
+  document.getElementById('btn-reintentar').addEventListener('click', ()=>{
+    pFin.classList.add('hidden');
+    pInicio.classList.remove('hidden');
+  });
+
+  /* =================== CONTROLES =================== */
+  function moverCarril(delta){
+    if(!estado.corriendo) return;
+    const nuevo = estado.carrilObjetivo + delta;
+    if(nuevo >= 0 && nuevo < NUM_CARRILES){
+      estado.carrilObjetivo = nuevo;
+    }
+  }
+  document.getElementById('btn-izq').addEventListener('click', ()=>moverCarril(-1));
+  document.getElementById('btn-der').addEventListener('click', ()=>moverCarril(1));
+
+  // swipe sobre el canvas
+  let touchX = null;
+  canvas.addEventListener('touchstart', e=>{
+    touchX = e.changedTouches[0].clientX;
+  }, {passive:true});
+  canvas.addEventListener('touchend', e=>{
+    if(touchX === null) return;
+    const dx = e.changedTouches[0].clientX - touchX;
+    if(Math.abs(dx) > 30){
+      moverCarril(dx > 0 ? 1 : -1);
+    }
+    touchX = null;
+  }, {passive:true});
+
+  // teclado (para pruebas en escritorio)
+  window.addEventListener('keydown', e=>{
+    if(e.key === 'ArrowLeft') moverCarril(-1);
+    if(e.key === 'ArrowRight') moverCarril(1);
+  });
+
+  /* =================== LOGICA DE JUEGO =================== */
+  function centroCarril(i){
+    return anchoCarril * i + anchoCarril/2;
+  }
+
+  function iniciarJuego(){
+    estado.carrilJugador = 1;
+    estado.carrilObjetivo = 1;
+    estado.xJugador = centroCarril(1);
+    estado.pasos = 0;
+    estado.frutosRecogidos = 0;
+    estado.atajosUsados = 0;
+    estado.tiempoRestante = DURACION_TOTAL;
+    estado.velocidadBase = 143;
+    estado.entidades = [];
+    estado.ultimoSpawn = 0;
+    estado.intervaloSpawn = 0.82;
+    estado.parpadeo = 0;
+    estado.bonusPasosAnim = 0;
+    estado.enAtajo = false;
+    estado.atajoTimer = 0;
+    estado.atajoPasosPendientes = 0;
+    estado.dashOffsetY = 0;
+    estado.corriendo = true;
+
+    document.getElementById('hud-nombre').textContent = estado.nombre;
+    document.getElementById('hud-pasos').textContent = "0";
+    actualizarTiempoHUD();
+
+    pInicio.classList.add('hidden');
+    pFin.classList.add('hidden');
+    pJuego.classList.remove('hidden');
+
+    ajustarCanvas();
+    requestAnimationFrame(bucle);
+  }
+
+  function actualizarTiempoHUD(){
+    const t = Math.max(0, estado.tiempoRestante);
+    const min = Math.floor(t/60);
+    const seg = Math.floor(t%60);
+    document.getElementById('hud-tiempo').textContent = min + ":" + (seg<10?"0":"")+seg;
+  }
+
+  function mostrarAviso(texto, color){
+    const el = document.getElementById('aviso');
+    el.textContent = texto;
+    el.style.color = color || "var(--gold)";
+    el.style.opacity = 1;
+    clearTimeout(el._timer);
+    el._timer = setTimeout(()=>{ el.style.opacity = 0; }, 700);
+  }
+
+  /* Genera un obstáculo o item aleatorio */
+  function generarEntidad(){
+    const r = Math.random();
+    const carril = Math.floor(Math.random()*NUM_CARRILES);
+    let tipo;
+    if(r < 0.44){
+      tipo = 'obstaculo';
+    } else if(r < 0.92){
+      tipo = 'fruto';
+    } else {
+      tipo = 'atajo';
+    }
+
+    // evitar bloquear los 3 carriles a la vez con obstáculos: ocasionalmente forzar hueco
+    estado.entidades.push({
+      tipo: tipo,
+      carril: carril,
+      y: -40,
+      texto: tipo === 'fruto' ? FRUTOS[Math.floor(Math.random()*FRUTOS.length)] : (tipo === 'atajo' ? 'ATAJOS' : null),
+      tocado: false
+    });
+  }
+
+  function bucle(t){
+    if(!estado._ultimoT) estado._ultimoT = t;
+    let dt = (t - estado._ultimoT) / 1000;
+    if(dt > 0.05) dt = 0.05; // evitar saltos grandes
+    estado._ultimoT = t;
+
+    if(estado.corriendo){
+      actualizar(dt);
+    }
+    dibujar();
+
+    if(estado.corriendo){
+      requestAnimationFrame(bucle);
+    }
+  }
+
+  function actualizar(dt){
+    // tiempo
+    estado.tiempoRestante -= dt;
+    if(estado.tiempoRestante <= 0){
+      estado.tiempoRestante = 0;
+      actualizarTiempoHUD();
+      terminarJuego();
+      return;
+    }
+    actualizarTiempoHUD();
+
+    // movimiento lateral suave del jugador hacia el carril objetivo
+    const destinoX = centroCarril(estado.carrilObjetivo);
+    const dx = destinoX - estado.xJugador;
+    estado.xJugador += dx * Math.min(1, dt*10);
+    estado.carrilJugador = estado.carrilObjetivo;
+
+    // ---- MANEJO DEL ATAJO (avance físico, sin recoger frutos) ----
+    let multiplicadorScroll = 1;
+    if(estado.enAtajo){
+      estado.atajoTimer -= dt;
+      const progreso = 1 - Math.max(0, estado.atajoTimer) / estado.atajoDuracion;
+      // arco de "salto" hacia adelante y de regreso
+      estado.dashOffsetY = -Math.sin(Math.min(1,progreso) * Math.PI) * 70;
+      // reparte los 150 pasos del atajo a lo largo del segundo
+      const pasosEsteFrame = Math.min(estado.atajoPasosPendientes, (150/estado.atajoDuracion) * dt);
+      estado.pasos += pasosEsteFrame;
+      estado.atajoPasosPendientes -= pasosEsteFrame;
+      multiplicadorScroll = 3.2; // el fondo se acelera para dar sensación de avanzar de golpe
+      if(estado.atajoTimer <= 0){
+        estado.enAtajo = false;
+        estado.dashOffsetY = 0;
+        estado.pasos += Math.max(0, estado.atajoPasosPendientes);
+        estado.atajoPasosPendientes = 0;
+      }
+    }
+
+    // avance automático = pasos
+    let velocidad = estado.velocidadBase;
+    if(estado.bonusPasosAnim > 0){
+      estado.bonusPasosAnim -= dt;
+    }
+    const pasosGanados = velocidad * dt * 0.6;
+    estado.pasos += pasosGanados;
+
+    // dificultad progresiva (+10% respecto al ajuste anterior)
+    estado.velocidadBase = 143 + (DURACION_TOTAL - estado.tiempoRestante) * 0.66;
+    estado.intervaloSpawn = Math.max(0.4, 0.82 - (DURACION_TOTAL - estado.tiempoRestante)*0.0033);
+
+    // spawn de entidades
+    estado.ultimoSpawn += dt;
+    if(estado.ultimoSpawn >= estado.intervaloSpawn){
+      estado.ultimoSpawn = 0;
+      generarEntidad();
+    }
+
+    // mover entidades y detectar colisiones
+    const velocidadPantalla = estado.velocidadBase * 1.4 * multiplicadorScroll;
+    const yJugador = ALTO_LOGICO - 90;
+    const radioColision = 34;
+
+    for(let i = estado.entidades.length - 1; i >= 0; i--){
+      const ent = estado.entidades[i];
+      ent.y += velocidadPantalla * dt;
+
+      if(!ent.tocado){
+        const exCentro = centroCarril(ent.carril);
+        const dyc = ent.y - yJugador;
+        const dxc = exCentro - estado.xJugador;
+        if(Math.abs(dyc) < radioColision && Math.abs(dxc) < anchoCarril*0.55){
+          ent.tocado = true;
+          if(estado.enAtajo){
+            // en pleno atajo: pasas de largo, no recoges frutos ni chocas con nada
+            if(ent.tipo === 'fruto' || ent.tipo === 'atajo'){
+              mostrarAviso("Pasaste de largo (atajo)", "var(--gold)");
+            }
+          } else {
+            resolverColision(ent);
+          }
+        }
+      }
+
+      if(ent.y > ALTO_LOGICO + 60){
+        estado.entidades.splice(i,1);
+      }
+    }
+
+    document.getElementById('hud-pasos').textContent = Math.floor(estado.pasos);
+  }
+
+  function resolverColision(ent){
+    if(ent.tipo === 'obstaculo'){
+      estado.pasos = Math.max(0, estado.pasos - 25);
+      mostrarAviso("¡TROPIEZO! -25", "var(--danger)");
+      estado.parpadeo = 0.4;
+    } else if(ent.tipo === 'fruto'){
+      estado.pasos += 15;
+      estado.frutosRecogidos++;
+      mostrarAviso(ent.texto + " +15", "var(--ok)");
+    } else if(ent.tipo === 'atajo'){
+      estado.atajosUsados++;
+      estado.enAtajo = true;
+      estado.atajoTimer = estado.atajoDuracion;
+      estado.atajoPasosPendientes = 150;
+      mostrarAviso("¡ATAJOS! Avanzando sin frutos...", "var(--gold)");
+    }
+    document.getElementById('hud-pasos').textContent = Math.floor(estado.pasos);
+  }
+
+  /* =================== DIBUJO =================== */
+  function dibujar(){
+    const {sx, sy} = escala();
+    ctx.clearRect(0,0,canvas.width, canvas.height);
+
+    // fondo carretera con carriles
+    ctx.save();
+    ctx.scale(sx, sy);
+
+    ctx.fillStyle = "#1c2145";
+    ctx.fillRect(0,0,ANCHO_LOGICO, ALTO_LOGICO);
+
+    // carriles
+    for(let i=0;i<NUM_CARRILES;i++){
+      ctx.fillStyle = i%2===0 ? "#232a55" : "#20264d";
+      ctx.fillRect(i*anchoCarril, 0, anchoCarril, ALTO_LOGICO);
+    }
+    // lineas divisorias punteadas (con desplazamiento animado)
+    const desplaz = (performance.now()/8) % 40;
+    ctx.fillStyle = "#3a4380";
+    for(let i=1;i<NUM_CARRILES;i++){
+      for(let y=-40+desplaz; y<ALTO_LOGICO; y+=40){
+        ctx.fillRect(i*anchoCarril - 2, y, 4, 20);
+      }
+    }
+
+    // entidades
+    estado.entidades.forEach(ent=>{
+      const cx = centroCarril(ent.carril);
+      dibujarEntidad(ent, cx, ent.y);
+    });
+
+    // jugador
+    const yJugador = ALTO_LOGICO - 90 + estado.dashOffsetY;
+
+    if(estado.enAtajo){
+      // estela dorada mientras dura el atajo
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      dibujarPersonajePixel(ctx, estado.tipoPersonaje, estado.xJugador, yJugador + 22, 3.2, 0);
+      ctx.globalAlpha = 0.2;
+      dibujarPersonajePixel(ctx, estado.tipoPersonaje, estado.xJugador, yJugador + 40, 3.2, 0);
+      ctx.restore();
+    }
+
+    dibujarPersonajePixel(ctx, estado.tipoPersonaje, estado.xJugador, yJugador, 3.2, Math.floor(performance.now()/90));
+
+    ctx.restore();
+  }
+
+  function dibujarEntidad(ent, cx, cy){
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    if(ent.tipo === 'obstaculo'){
+      // roca pixelada
+      ctx.fillStyle = "#55586e";
+      ctx.fillRect(-22,-14,44,28);
+      ctx.fillStyle = "#3d3f52";
+      ctx.fillRect(-22,10,44,6);
+      ctx.fillStyle = "#6d7089";
+      ctx.fillRect(-16,-10,10,8);
+      ctx.fillRect(4,-6,10,8);
+    } else {
+      // placa con texto (fruto o atajo)
+      const esAtajo = ent.tipo === 'atajo';
+      ctx.fillStyle = esAtajo ? "#f4c542" : "#59c97a";
+      ctx.fillRect(-40,-14,80,28);
+      ctx.fillStyle = esAtajo ? "#c99a1e" : "#2e7a45";
+      ctx.fillRect(-40,-14,80,4);
+      ctx.fillRect(-40,10,80,4);
+
+      ctx.fillStyle = "#12142b";
+      ctx.font = "bold 12px 'Courier New', monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(ent.texto, 0, 1);
+    }
+    ctx.restore();
+  }
+
+  /* =================== FIN DE JUEGO =================== */
+  function terminarJuego(){
+    estado.corriendo = false;
+    pJuego.classList.add('hidden');
+    pFin.classList.remove('hidden');
+    document.getElementById('fin-nombre').textContent = estado.nombre;
+    document.getElementById('fin-pasos').textContent = Math.floor(estado.pasos);
+    document.getElementById('fin-frutos').textContent = estado.frutosRecogidos;
+    document.getElementById('fin-atajos').textContent = estado.atajosUsados;
+  }
+
+  ajustarCanvas();
+})();
+</script>
+</body>
+</html>

@@ -315,11 +315,12 @@ document.getElementById("generateBtn").addEventListener("click", async function 
                 const img = document.createElement("img");
                 img.src = item.src;
                 img.style.width = "100%";
-                img.style.height = "140px";
+                img.style.height = "200px";
                 img.style.objectFit = "contain";
 
                 const caption = document.createElement("div");
-                caption.textContent = item.title || item.fileName;
+                // mejor sin nombre
+                caption.textContent = item.title || '';
                 caption.style.marginTop = "6px";
                 caption.style.fontSize = "12px";
                 caption.style.fontWeight = "bold";
