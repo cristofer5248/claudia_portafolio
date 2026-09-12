@@ -231,7 +231,7 @@
     bonusPasosAnim: 0,
     enAtajo: false,
     atajoTimer: 0,
-    atajoDuracion: 1.0,
+    atajoDuracion: 10.0,
     atajoPasosPendientes: 0,
     dashOffsetY: 0
   };
@@ -493,18 +493,19 @@
     estado.xJugador += dx * Math.min(1, dt*10);
     estado.carrilJugador = estado.carrilObjetivo;
 
-    // ---- MANEJO DEL ATAJO (avance físico, sin recoger frutos) ----
+    // ---- MANEJO DEL ATAJO (avance físico a toda velocidad, sin recoger frutos) ----
     let multiplicadorScroll = 1;
     if(estado.enAtajo){
       estado.atajoTimer -= dt;
       const progreso = 1 - Math.max(0, estado.atajoTimer) / estado.atajoDuracion;
-      // arco de "salto" hacia adelante y de regreso
-      estado.dashOffsetY = -Math.sin(Math.min(1,progreso) * Math.PI) * 70;
-      // reparte los 150 pasos del atajo a lo largo del segundo
-      const pasosEsteFrame = Math.min(estado.atajoPasosPendientes, (150/estado.atajoDuracion) * dt);
+      // arranque con un salto fuerte hacia adelante, luego se mantiene "a tope" el resto de la estamina
+      const impulsoInicial = Math.max(0, 1 - progreso*6); // fuerte solo al inicio
+      estado.dashOffsetY = -40 * impulsoInicial - 14; // avance sostenido + impulso inicial
+      // reparte los 2000 pasos del atajo a lo largo de toda la estamina (10s)
+      const pasosEsteFrame = Math.min(estado.atajoPasosPendientes, (2000/estado.atajoDuracion) * dt);
       estado.pasos += pasosEsteFrame;
       estado.atajoPasosPendientes -= pasosEsteFrame;
-      multiplicadorScroll = 3.2; // el fondo se acelera para dar sensación de avanzar de golpe
+      multiplicadorScroll = 3.6; // el fondo se acelera fuerte durante toda la estamina
       if(estado.atajoTimer <= 0){
         estado.enAtajo = false;
         estado.dashOffsetY = 0;
@@ -548,9 +549,11 @@
         if(Math.abs(dyc) < radioColision && Math.abs(dxc) < anchoCarril*0.55){
           ent.tocado = true;
           if(estado.enAtajo){
-            // en pleno atajo: pasas de largo, no recoges frutos ni chocas con nada
-            if(ent.tipo === 'fruto' || ent.tipo === 'atajo'){
-              mostrarAviso("Pasaste de largo (atajo)", "var(--gold)");
+            // en plena estamina de atajo: los obstáculos igual te bajan, pero no puedes obtener nada (frutos u otro atajo)
+            if(ent.tipo === 'obstaculo'){
+              resolverColision(ent);
+            } else {
+              mostrarAviso("A toda velocidad, no puedes tomarlo", "var(--gold)");
             }
           } else {
             resolverColision(ent);
@@ -579,8 +582,8 @@
       estado.atajosUsados++;
       estado.enAtajo = true;
       estado.atajoTimer = estado.atajoDuracion;
-      estado.atajoPasosPendientes = 150;
-      mostrarAviso("¡ATAJOS! Avanzando sin frutos...", "var(--gold)");
+      estado.atajoPasosPendientes = 2000;
+      mostrarAviso("¡ATAJOS! +2000 a toda velocidad (10s)", "var(--gold)");
     }
     document.getElementById('hud-pasos').textContent = Math.floor(estado.pasos);
   }
