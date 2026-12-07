@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Whiteboard Kanban - Gestión Visual de Equipos</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Patrick Hand (para toque sutil de pizarra/marcador) -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Patrick+Hand&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        marker: ['Patrick Hand', 'cursive', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Fondo de cuadrícula tipo pizarra técnica */
+        .whiteboard-grid {
+            background-color: #f8fafc;
+            background-image: 
+                linear-gradient(to right, rgba(148, 163, 184, 0.22) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(148, 163, 184, 0.22) 1px, transparent 1px);
+            background-size: 28px 28px;
+        }
+
+        .whiteboard-plain {
+            background-color: #f8fafc;
+            background-image: none;
+        }
+
+        /* Estilos de Glow por Categoría */
+        .card-lider {
+            background: linear-gradient(145deg, #fffdf0 0%, #fef3c7 100%);
+            border: 2px solid #f59e0b;
+            box-shadow: 0 0 18px rgba(245, 158, 11, 0.55), 0 4px 10px rgba(0, 0, 0, 0.08);
+        }
+        .card-lider:hover {
+            box-shadow: 0 0 26px rgba(245, 158, 11, 0.8), 0 8px 16px rgba(0, 0, 0, 0.12);
+        }
+
+        .card-maestro {
+            background: linear-gradient(145deg, #eff6ff 0%, #dbeafe 100%);
+            border: 2px solid #3b82f6;
+            box-shadow: 0 0 18px rgba(59, 130, 246, 0.55), 0 4px 10px rgba(0, 0, 0, 0.08);
+        }
+        .card-maestro:hover {
+            box-shadow: 0 0 26px rgba(59, 130, 246, 0.8), 0 8px 16px rgba(0, 0, 0, 0.12);
+        }
+
+        .card-ayuda {
+            background: linear-gradient(145deg, #fefce8 0%, #fef08a 100%);
+            border: 2px solid #eab308;
+            box-shadow: 0 0 18px rgba(250, 204, 21, 0.65), 0 4px 10px rgba(0, 0, 0, 0.08);
+        }
+        .card-ayuda:hover {
+            box-shadow: 0 0 26px rgba(250, 204, 21, 0.9), 0 8px 16px rgba(0, 0, 0, 0.12);
+        }
+
+        .card-anfitrion {
+            background: linear-gradient(145deg, #f0fdf4 0%, #dcfce7 100%);
+            border: 2px solid #22c55e;
+            box-shadow: 0 0 18px rgba(34, 197, 94, 0.55), 0 4px 10px rgba(0, 0, 0, 0.08);
+        }
+        .card-anfitrion:hover {
+            box-shadow: 0 0 26px rgba(34, 197, 94, 0.8), 0 8px 16px rgba(0, 0, 0, 0.12);
+        }
+
+        /* Estilo de tablero estilo marcador de la imagen de referencia */
+        .marker-board {
+            border: 2.5px solid #1e293b;
+            box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.08);
+        }
+
+        .marker-col {
+            border-right: 2.5px solid #1e293b;
+        }
+        .marker-col:last-child {
+            border-right: none;
+        }
+
+        .marker-header {
+            border-bottom: 2.5px solid #1e293b;
+        }
+
+        /* Tarjeta Post-it arrastrable */
+        .sticky-card {
+            transition: transform 0.15s ease, box-shadow 0.2s ease;
+            user-select: none;
+            touch-action: none;
+        }
+        .sticky-card:active {
+            cursor: grabbing;
+        }
+        .sticky-card.dragging {
+            opacity: 0.92;
+            transform: scale(1.06) rotate(2deg);
+            z-index: 9999 !important;
+            cursor: grabbing;
+        }
+
+        /* Resaltado de zona al arrastrar encima */
+        .drop-zone-active {
+            background-color: rgba(59, 130, 246, 0.06) !important;
+            box-shadow: inset 0 0 0 2px rgba(59, 130, 246, 0.4);
+        }
+
+        /* Scrollbar personalizada */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden text-slate-800 bg-slate-100">
+
+    <!-- BARRA DE HERRAMIENTAS SUPERIOR FLOTANTE -->
+    <header class="bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 z-30 shadow-sm">
+        <!-- Logo y Título -->
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-md">
+                <i data-lucide="layout-kanban" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <h1 class="font-extrabold text-slate-900 text-lg leading-tight tracking-tight">Whiteboard Kanban</h1>
+                <p class="text-xs text-slate-500 font-medium">Organizador Visual de Equipos</p>
+            </div>
+        </div>
+
+        <!-- Controles Principales -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+            <!-- Botón + (Agregar Personas / CSV) -->
+            <button id="btnOpenAddModal" class="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-semibold px-4 py-2.5 rounded-xl shadow-md transition-all cursor-pointer">
+                <i data-lucide="plus" class="w-5 h-5 text-amber-400"></i>
+                <span>Agregar</span>
+            </button>
+
+            <!-- Botón Cuadrícula + (Configurar Columnas) -->
+            <button id="btnOpenGridModal" class="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-semibold px-4 py-2.5 rounded-xl shadow-md transition-all cursor-pointer">
+                <i data-lucide="columns-3" class="w-5 h-5"></i>
+                <span>Cuadrícula +</span>
+            </button>
+
+            <div class="h-6 w-px bg-slate-200 hidden sm:block"></div>
+
+            <!-- Toggle Mostrar / Ocultar Grid -->
+            <button id="btnToggleGrid" class="flex items-center gap-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-medium px-3.5 py-2.5 rounded-xl shadow-sm transition-all cursor-pointer" title="Mostrar u ocultar cuadrícula de fondo">
+                <i data-lucide="grid" id="gridIcon" class="w-4 h-4 text-indigo-600"></i>
+                <span id="gridToggleText" class="text-sm">Cuadrícula: ON</span>
+            </button>
+
+            <!-- Botón Reiniciar / Ejemplo -->
+            <button id="btnResetDemo" class="flex items-center gap-1.5 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-600 hover:text-rose-600 font-medium px-3 py-2.5 rounded-xl transition-all cursor-pointer text-sm" title="Restaurar datos de ejemplo">
+                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                <span class="hidden md:inline">Restaurar</span>
+            </button>
+        </div>
+
+        <!-- Leyenda Rápida de Colores Glow -->
+        <div class="hidden xl:flex items-center gap-3 text-xs font-semibold bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-400 shadow-[0_0_8px_#f59e0b]"></span> Líder</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-blue-500 shadow-[0_0_8px_#3b82f6]"></span> Maestro</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-yellow-300 shadow-[0_0_8px_#eab308]"></span> Ayuda</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-green-500 shadow-[0_0_8px_#22c55e]"></span> Anfitrión</span>
+        </div>
+    </header>
+
+    <!-- ÁREA DE TRABAJO PRINCIPAL (WHITEBOARD) -->
+    <main id="whiteboardCanvas" class="flex-1 whiteboard-grid overflow-auto p-4 sm:p-6 flex flex-col gap-5 relative">
+        
+        <!-- BANDEJA DE EQUIPO SIN ASIGNAR (ZONA DE STAGING) -->
+        <section class="bg-white/90 backdrop-blur-sm border-2 border-dashed border-slate-300 rounded-2xl p-3.5 shadow-sm transition-colors" id="unassignedZone" data-column-id="unassigned">
+            <div class="flex items-center justify-between mb-2.5 px-1">
+                <div class="flex items-center gap-2">
+                    <span class="bg-slate-800 text-white text-xs font-bold px-2.5 py-1 rounded-lg uppercase tracking-wider flex items-center gap-1.5">
+                        <i data-lucide="users" class="w-3.5 h-3.5"></i> Equipo Disponible / Sin Asignar
+                    </span>
+                    <span id="unassignedCount" class="text-xs font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">0</span>
+                </div>
+                <span class="text-xs text-slate-400 hidden sm:inline">Arrastra las tarjetas hacia cualquier columna del tablero</span>
+            </div>
+            
+            <!-- Contenedor de tarjetas sin asignar -->
+            <div id="unassignedCardsContainer" class="min-h-[84px] flex flex-wrap gap-3.5 items-center p-1">
+                <!-- Las tarjetas sin asignar se renderizan aquí -->
+            </div>
+        </section>
+
+        <!-- TABLERO KANBAN ESTILO MARCADOR -->
+        <section class="flex-1 min-h-[480px] flex flex-col">
+            <div id="kanbanBoardWrapper" class="flex-1 bg-white marker-board rounded-sm overflow-x-auto flex min-w-full">
+                <!-- Las columnas se generan dinámicamente aquí -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- TOAST DE NOTIFICACIÓN -->
+    <div id="toastNotification" class="fixed bottom-5 right-5 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 transform translate-y-24 opacity-0 transition-all duration-300 z-50 text-sm font-medium">
+        <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-400"></i>
+        <span id="toastMessage">Acción completada</span>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 1: BOTÓN "+" (AGREGAR TARJETA INDIVIDUAL O IMPORTAR CSV)        -->
+    <!-- ===================================================================== -->
+    <div id="addMemberModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200 animate-fade-in">
+            <!-- Header Modal -->
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-slate-900 text-amber-400 flex items-center justify-center">
+                        <i data-lucide="user-plus" class="w-4 h-4"></i>
+                    </div>
+                    <h2 class="font-bold text-slate-800 text-lg">Agregar Integrantes al Equipo</h2>
+                </div>
+                <button id="closeAddModal" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg transition-colors cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Pestañas: Individual vs Importar CSV -->
+            <div class="flex border-b border-slate-200 bg-slate-50/50 px-6 pt-2 gap-2">
+                <button id="tabSingle" class="px-4 py-2.5 text-sm font-bold border-b-2 border-slate-900 text-slate-900 transition-colors cursor-pointer flex items-center gap-2">
+                    <i data-lucide="sticky-note" class="w-4 h-4"></i> Individual
+                </button>
+                <button id="tabCsv" class="px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors cursor-pointer flex items-center gap-2">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Importar CSV
+                </button>
+            </div>
+
+            <!-- Contenido Pestaña 1: Individual -->
+            <form id="singleMemberForm" class="p-6 space-y-5">
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-1.5">Nombre del Integrante</label>
+                    <input type="text" id="memberNameInput" required placeholder="Ej. Chris, Carlos, Pedro, Karla..." 
+                        class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 outline-none transition-all text-slate-800 font-medium">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-2">Categoría (Color Glow)</label>
+                    <div class="grid grid-cols-2 gap-3">
+                        <!-- Líder -->
+                        <label class="cursor-pointer">
+                            <input type="radio" name="memberCategory" value="Lider" class="peer sr-only" checked>
+                            <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-amber-500 peer-checked:bg-amber-50/80 peer-checked:shadow-[0_0_15px_rgba(245,158,11,0.4)] transition-all flex items-center gap-2.5">
+                                <span class="w-4 h-4 rounded-full bg-amber-400 shadow-[0_0_8px_#f59e0b]"></span>
+                                <span class="font-bold text-slate-800 text-sm">Líder (Dorado)</span>
+                            </div>
+                        </label>
+
+                        <!-- Maestro -->
+                        <label class="cursor-pointer">
+                            <input type="radio" name="memberCategory" value="Maestro" class="peer sr-only">
+                            <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-blue-500 peer-checked:bg-blue-50/80 peer-checked:shadow-[0_0_15px_rgba(59,130,246,0.4)] transition-all flex items-center gap-2.5">
+                                <span class="w-4 h-4 rounded-full bg-blue-500 shadow-[0_0_8px_#3b82f6]"></span>
+                                <span class="font-bold text-slate-800 text-sm">Maestro (Azul)</span>
+                            </div>
+                        </label>
+
+                        <!-- Ayuda -->
+                        <label class="cursor-pointer">
+                            <input type="radio" name="memberCategory" value="Ayuda" class="peer sr-only">
+                            <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-yellow-400 peer-checked:bg-yellow-50/80 peer-checked:shadow-[0_0_15px_rgba(250,204,21,0.5)] transition-all flex items-center gap-2.5">
+                                <span class="w-4 h-4 rounded-full bg-yellow-300 shadow-[0_0_8px_#eab308]"></span>
+                                <span class="font-bold text-slate-800 text-sm">Ayuda (Amarillo)</span>
+                            </div>
+                        </label>
+
+                        <!-- Anfitrión -->
+                        <label class="cursor-pointer">
+                            <input type="radio" name="memberCategory" value="Anfitrion" class="peer sr-only">
+                            <div class="p-3 rounded-xl border-2 border-slate-200 peer-checked:border-green-500 peer-checked:bg-green-50/80 peer-checked:shadow-[0_0_15px_rgba(34,197,94,0.4)] transition-all flex items-center gap-2.5">
+                                <span class="w-4 h-4 rounded-full bg-green-500 shadow-[0_0_8px_#22c55e]"></span>
+                                <span class="font-bold text-slate-800 text-sm">Anfitrión (Verde)</span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2.5 pt-2">
+                    <button type="button" id="cancelSingleBtn" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer text-sm">Cancelar</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold shadow-md cursor-pointer text-sm flex items-center gap-2">
+                        <i data-lucide="plus" class="w-4 h-4 text-amber-400"></i> Crear Tarjeta
+                    </button>
+                </div>
+            </form>
+
+            <!-- Contenido Pestaña 2: Importar CSV -->
+            <div id="csvImportSection" class="p-6 space-y-4 hidden">
+                <div class="flex items-center justify-between">
+                    <p class="text-xs text-slate-600 font-medium">
+                        Formato requerido: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800 font-bold">nombre,categoria</code>
+                    </p>
+                    <button type="button" id="btnDownloadSampleCsv" class="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i> Descargar CSV ejemplo
+                    </button>
+                </div>
+
+                <!-- Dropzone de archivo CSV -->
+                <label class="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 hover:border-indigo-500 bg-slate-50 hover:bg-indigo-50/30 rounded-xl p-5 cursor-pointer transition-all">
+                    <div class="w-10 h-10 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center mb-2">
+                        <i data-lucide="upload-cloud" class="w-5 h-5"></i>
+                    </div>
+                    <span class="text-sm font-bold text-slate-700">Haz clic para subir archivo .CSV</span>
+                    <span class="text-xs text-slate-400 mt-0.5">o pega el contenido CSV directamente abajo</span>
+                    <input type="file" id="csvFileInput" accept=".csv,text/csv" class="hidden">
+                </label>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1 uppercase tracking-wider">Contenido CSV:</label>
+                    <textarea id="csvTextArea" rows="5" placeholder="nombre,categoria&#10;luis,anfitrion&#10;maria,lider&#10;juan,maestro&#10;sofia,ayuda" 
+                        class="w-full p-3 rounded-xl border border-slate-300 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/10 outline-none font-mono text-xs text-slate-800"></textarea>
+                </div>
+
+                <div class="flex justify-end gap-2.5 pt-1">
+                    <button type="button" id="cancelCsvBtn" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer text-sm">Cancelar</button>
+                    <button type="button" id="btnProcessCsv" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-md cursor-pointer text-sm flex items-center gap-2">
+                        <i data-lucide="file-check" class="w-4 h-4"></i> Importar Todos
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 2: BOTÓN "CUADRÍCULA +" (CONFIGURAR COLUMNAS DEL TABLERO)       -->
+    <!-- ===================================================================== -->
+    <div id="gridColumnsModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full overflow-hidden border border-slate-200 flex flex-col max-h-[90vh]">
+            <!-- Header Modal -->
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center">
+                        <i data-lucide="columns-3" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-slate-800 text-lg leading-tight">Configurar Cuadrícula de Columnas</h2>
+                        <p class="text-xs text-slate-500">Define cuántas columnas y el título de cada encabezado</p>
+                    </div>
+                </div>
+                <button id="closeGridModal" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg transition-colors cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Cuerpo del Formulario -->
+            <div class="p-6 overflow-y-auto space-y-5 flex-1">
+                <!-- Paso 1: Cantidad de columnas -->
+                <div class="bg-indigo-50/70 border border-indigo-100 p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <label for="columnCountInput" class="block text-sm font-bold text-slate-800">¿Cuántas columnas necesitas?</label>
+                        <p class="text-xs text-slate-500">Escribe un número (ej. 5, 8) para generar los campos</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input type="number" id="columnCountInput" min="1" max="15" value="5" 
+                            class="w-24 px-3 py-2 rounded-xl border-2 border-indigo-300 focus:border-indigo-600 outline-none font-extrabold text-center text-lg text-slate-900 bg-white">
+                        <button type="button" id="btnGenerateColumnFields" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-3.5 py-2.5 rounded-xl text-xs shadow-sm cursor-pointer transition-all">
+                            Aplicar #
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Paso 2: Inputs dinámicos uno por uno -->
+                <div>
+                    <div class="flex items-center justify-between mb-2.5">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Nombres de cada columna (uno por uno):</span>
+                        <span id="fieldsCountBadge" class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">5 columnas</span>
+                    </div>
+                    
+                    <div id="dynamicColumnInputsContainer" class="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
+                        <!-- Aquí se inyectan los inputs Columna 1, Columna 2... -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer Modal -->
+            <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5">
+                <button type="button" id="cancelGridModalBtn" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold hover:bg-white cursor-pointer text-sm">Cancelar</button>
+                <button type="button" id="btnSaveColumns" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-md cursor-pointer text-sm flex items-center gap-2">
+                    <i data-lucide="check" class="w-4 h-4"></i> Dibujar Cuadrícula
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- LÓGICA DE LA APLICACIÓN (JAVASCRIPT PURO)                             -->
+    <!-- ===================================================================== -->
+    <script>
+        // Paleta de colores inspirada en encabezados estilo marcador / Kanban de la referencia
+        const HEADER_PALETTE = [
+            { bg: '#60a5fa', text: '#ffffff', name: 'Azul Cielo' },     // Azul como BACKLOG
+            { bg: '#818cf8', text: '#ffffff', name: 'Morado Índigo' },  // Morado como TO DO
+            { bg: '#facc15', text: '#1e293b', name: 'Amarillo Vivo' },  // Amarillo como IN PROGRESS
+            { bg: '#fb7185', text: '#1e293b', name: 'Coral Rosado' },   // Coral como TESTING
+            { bg: '#84cc16', text: '#ffffff', name: 'Verde Lima' },     // Verde como DONE
+            { bg: '#22d3ee', text: '#0f172a', name: 'Cian' },
+            { bg: '#fb923c', text: '#ffffff', name: 'Naranja' },
+            { bg: '#c084fc', text: '#ffffff', name: 'Lavanda' },
+            { bg: '#34d399', text: '#0f172a', name: 'Esmeralda' },
+            { bg: '#f472b6', text: '#ffffff', name: 'Rosa' }
+        ];
+
+        // Configuración visual por categoría
+        const CATEGORY_CONFIG = {
+            Lider: {
+                label: 'Líder',
+                cardClass: 'card-lider',
+                badgeBg: 'bg-amber-500 text-white',
+                dotColor: 'bg-amber-500'
+            },
+            Maestro: {
+                label: 'Maestro',
+                cardClass: 'card-maestro',
+                badgeBg: 'bg-blue-600 text-white',
+                dotColor: 'bg-blue-600'
+            },
+            Ayuda: {
+                label: 'Ayuda',
+                cardClass: 'card-ayuda',
+                badgeBg: 'bg-yellow-500 text-slate-900',
+                dotColor: 'bg-yellow-500'
+            },
+            Anfitrion: {
+                label: 'Anfitrión',
+                cardClass: 'card-anfitrion',
+                badgeBg: 'bg-green-600 text-white',
+                dotColor: 'bg-green-600'
+            }
+        };
+
+        // Estado inicial por defecto
+        const DEFAULT_STATE = {
+            showGrid: true,
+            columns: [
+                { id: 'col-1', title: 'EQUIPO A / LÍDERES', colorIndex: 0 },
+                { id: 'col-2', title: 'SALA PRINCIPAL', colorIndex: 1 },
+                { id: 'col-3', title: 'EN PROGRESO', colorIndex: 2 },
+                { id: 'col-4', title: 'REVISIÓN / APOYO', colorIndex: 3 },
+                { id: 'col-5', title: 'LISTO / ASIGNADO', colorIndex: 4 }
+            ],
+            cards: [
+                { id: 'card-1', name: 'Chris', category: 'Lider', columnId: 'unassigned', x: 0, y: 0 },
+                { id: 'card-2', name: 'Carlos', category: 'Maestro', columnId: 'unassigned', x: 0, y: 0 },
+                { id: 'card-3', name: 'Pedro', category: 'Ayuda', columnId: 'unassigned', x: 0, y: 0 },
+                { id: 'card-4', name: 'Karla', category: 'Anfitrion', columnId: 'unassigned', x: 0, y: 0 }
+            ]
+        };
+
+        let appState = loadState();
+
+        // Variables para Drag & Drop (soporta Mouse y Touch con posicionamiento libre estilo post-it)
+        let draggedCardId = null;
+        let dragOffsetX = 0;
+        let dragOffsetY = 0;
+        let activeDragElement = null;
+
+        // Cargar estado desde localStorage
+        function loadState() {
+            try {
+                const saved = localStorage.getItem('whiteboard_kanban_state_v1');
+                if (saved) {
+                    return JSON.parse(saved);
+                }
+            } catch (e) {
+                console.error('Error leyendo localStorage:', e);
+            }
+            return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        }
+
+        // Guardar estado en localStorage
+        function saveState() {
+            try {
+                localStorage.setItem('whiteboard_kanban_state_v1', JSON.stringify(appState));
+            } catch (e) {
+                console.error('Error guardando localStorage:', e);
+            }
+        }
+
+        // Mostrar notificación Toast
+        function showToast(message) {
+            const toast = document.getElementById('toastNotification');
+            const msgEl = document.getElementById('toastMessage');
+            msgEl.textContent = message;
+            toast.classList.remove('translate-y-24', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-24', 'opacity-0');
+            }, 2800);
+        }
+
+        // Normalizar categoría desde texto o CSV (tolera acentos, mayúsculas y errores tipográficos comunes como "anfritrion")
+        function normalizeCategory(rawCat) {
+            if (!rawCat) return 'Anfitrion';
+            const clean = rawCat
+                .toString()
+                .trim()
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "");
+
+            if (clean.includes('lid')) return 'Lider';
+            if (clean.includes('mae') || clean.includes('mes')) return 'Maestro';
+            if (clean.includes('ayu')) return 'Ayuda';
+            if (clean.includes('anf')) return 'Anfitrion';
+            return 'Anfitrion'; // fallback seguro
+        }
+
+        // =====================================================================
+        // RENDERIZADO DEL TABLERO Y TARJETAS
+        // =====================================================================
+        function renderAll() {
+            applyGridState();
+            renderBoardColumns();
+            renderCards();
+            lucide.createIcons();
+        }
+
+        function applyGridState() {
+            const canvas = document.getElementById('whiteboardCanvas');
+            const toggleText = document.getElementById('gridToggleText');
+            const gridIcon = document.getElementById('gridIcon');
+
+            if (appState.showGrid) {
+                canvas.classList.add('whiteboard-grid');
+                canvas.classList.remove('whiteboard-plain');
+                toggleText.textContent = 'Cuadrícula: ON';
+                gridIcon.classList.add('text-indigo-600');
+                gridIcon.classList.remove('text-slate-400');
+            } else {
+                canvas.classList.remove('whiteboard-grid');
+                canvas.classList.add('whiteboard-plain');
+                toggleText.textContent = 'Cuadrícula: OFF';
+                gridIcon.classList.remove('text-indigo-600');
+                gridIcon.classList.add('text-slate-400');
+            }
+        }
+
+        function renderBoardColumns() {
+            const wrapper = document.getElementById('kanbanBoardWrapper');
+            wrapper.innerHTML = '';
+
+            appState.columns.forEach((col, index) => {
+                const palette = HEADER_PALETTE[col.colorIndex % HEADER_PALETTE.length];
+                
+                const colDiv = document.createElement('div');
+                colDiv.className = 'marker-col flex-1 min-w-[220px] flex flex-col bg-white/80 relative transition-colors';
+                colDiv.dataset.columnId = col.id;
+
+                // Encabezado estilo marcador (como en la imagen de referencia)
+                const headerDiv = document.createElement('div');
+                headerDiv.className = 'marker-header px-3 py-3 text-center font-extrabold tracking-wider uppercase text-sm sm:text-base select-none flex items-center justify-between gap-1 group';
+                headerDiv.style.backgroundColor = palette.bg;
+                headerDiv.style.color = palette.text;
+                headerDiv.title = 'Doble clic para renombrar esta columna';
+
+                // Espacio izquierdo para centrar título
+                const leftSpacer = document.createElement('span');
+                leftSpacer.className = 'w-5 text-xs opacity-60 font-mono';
+                leftSpacer.textContent = `${index + 1}`;
+
+                const titleSpan = document.createElement('span');
+                titleSpan.className = 'flex-1 truncate cursor-pointer';
+                titleSpan.textContent = col.title;
+
+                // Doble clic para editar título rápido
+                titleSpan.addEventListener('dblclick', () => {
+                    const input = document.createElement('input');
+                    input.type = 'text';
+                    input.value = col.title;
+                    input.className = 'w-full bg-white/95 text-slate-900 px-2 py-0.5 rounded text-center font-bold uppercase text-sm outline-none border border-slate-900';
+                    headerDiv.replaceChild(input, titleSpan);
+                    input.focus();
+                    input.select();
+
+                    const commitEdit = () => {
+                        const newVal = input.value.trim();
+                        if (newVal) {
+                            col.title = newVal.toUpperCase();
+                            saveState();
+                        }
+                        renderAll();
+                    };
+
+                    input.addEventListener('blur', commitEdit);
+                    input.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter') commitEdit();
+                        if (e.key === 'Escape') renderAll();
+                    });
+                });
+
+                // Botón sutil para eliminar columna (si hay más de 1)
+                const delColBtn = document.createElement('button');
+                delColBtn.className = 'w-5 h-5 rounded hover:bg-black/15 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer';
+                delColBtn.title = 'Eliminar columna';
+                delColBtn.innerHTML = '<i data-lucide="x" class="w-3.5 h-3.5"></i>';
+                delColBtn.addEventListener('click', () => {
+                    if (appState.columns.length <= 1) {
+                        showToast('Debe existir al menos 1 columna en el tablero');
+                        return;
+                    }
+                    // Devolver tarjetas de esa columna a Sin Asignar
+                    appState.cards.forEach(c => {
+                        if (c.columnId === col.id) c.columnId = 'unassigned';
+                    });
+                    appState.columns = appState.columns.filter(c => c.id !== col.id);
+                    saveState();
+                    renderAll();
+                    showToast('Columna eliminada');
+                });
+
+                headerDiv.appendChild(leftSpacer);
+                headerDiv.appendChild(titleSpan);
+                headerDiv.appendChild(delColBtn);
+
+                // Cuerpo de la columna (Zona Drop libre tipo post-it)
+                const bodyDiv = document.createElement('div');
+                bodyDiv.className = 'column-drop-area flex-1 relative min-h-[420px] p-3 transition-colors';
+                bodyDiv.dataset.columnId = col.id;
+
+                colDiv.appendChild(headerDiv);
+                colDiv.appendChild(bodyDiv);
+                wrapper.appendChild(colDiv);
+            });
+        }
+
+        function createCardElement(card, isPositionedInColumn) {
+            const cfg = CATEGORY_CONFIG[card.category] || CATEGORY_CONFIG.Anfitrion;
+
+            const el = document.createElement('div');
+            el.className = `sticky-card ${cfg.cardClass} rounded-xl px-3.5 py-2.5 cursor-grab flex flex-col justify-between min-w-[132px] max-w-[175px] group`;
+            el.dataset.cardId = card.id;
+
+            if (isPositionedInColumn) {
+                el.style.position = 'absolute';
+                el.style.left = `${card.x}px`;
+                el.style.top = `${card.y}px`;
+            }
+
+            el.innerHTML = `
+                <div class="flex items-center justify-between gap-2 mb-1">
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full ${cfg.badgeBg}">
+                        ${cfg.label}
+                    </span>
+                    <button type="button" class="delete-card-btn opacity-0 group-hover:opacity-100 text-slate-500 hover:text-rose-600 transition-opacity p-0.5 rounded cursor-pointer" title="Eliminar tarjeta">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+                <div class="font-bold text-slate-900 text-sm sm:text-base leading-snug break-words">
+                    ${escapeHtml(card.name)}
+                </div>
+            `;
+
+            // Evento eliminar tarjeta
+            const delBtn = el.querySelector('.delete-card-btn');
+            delBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+            delBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                appState.cards = appState.cards.filter(c => c.id !== card.id);
+                saveState();
+                renderAll();
+                showToast(`Tarjeta de "${card.name}" eliminada`);
+            });
+
+            // Iniciar arrastre libre con Pointer Events (Mouse + Touch fluido)
+            el.addEventListener('pointerdown', (e) => startDraggingCard(e, card, el));
+
+            return el;
+        }
+
+        function renderCards() {
+            const unassignedContainer = document.getElementById('unassignedCardsContainer');
+            const unassignedCount = document.getElementById('unassignedCount');
+            unassignedContainer.innerHTML = '';
+
+            const unassignedCards = appState.cards.filter(c => c.columnId === 'unassigned');
+            unassignedCount.textContent = unassignedCards.length;
+
+            if (unassignedCards.length === 0) {
+                unassignedContainer.innerHTML = `
+                    <div class="text-xs text-slate-400 italic py-3 px-2 flex items-center gap-1.5">
+                        <i data-lucide="sparkles" class="w-4 h-4 text-slate-300"></i>
+                        Todos los integrantes están asignados en el tablero. Usa "+ Agregar" para crear o importar más.
+                    </div>
+                `;
+            } else {
+                unassignedCards.forEach(card => {
+                    const cardEl = createCardElement(card, false);
+                    unassignedContainer.appendChild(cardEl);
+                });
+            }
+
+            // Renderizar tarjetas dentro de cada columna en sus coordenadas exactas (x, y)
+            appState.columns.forEach(col => {
+                const colBody = document.querySelector(`.column-drop-area[data-column-id="${col.id}"]`);
+                if (!colBody) return;
+
+                const colCards = appState.cards.filter(c => c.columnId === col.id);
+                colCards.forEach(card => {
+                    const cardEl = createCardElement(card, true);
+                    colBody.appendChild(cardEl);
+                });
+            });
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // =====================================================================
+        // SISTEMA DE DRAG & DROP LIBRE TIPO POST-IT (MOUSE & TOUCH)
+        // =====================================================================
+        function startDraggingCard(e, card, originalEl) {
+            if (e.button !== 0 && e.pointerType === 'mouse') return;
+            e.preventDefault();
+
+            draggedCardId = card.id;
+            const rect = originalEl.getBoundingClientRect();
+            dragOffsetX = e.clientX - rect.left;
+            dragOffsetY = e.clientY - rect.top;
+
+            // Crear clon flotante en el body para moverlo suavemente por toda la pantalla
+            const clone = originalEl.cloneNode(true);
+            clone.classList.add('dragging');
+            clone.style.position = 'fixed';
+            clone.style.left = `${rect.left}px`;
+            clone.style.top = `${rect.top}px`;
+            clone.style.width = `${rect.width}px`;
+            clone.style.margin = '0';
+            clone.style.pointerEvents = 'none';
+            document.body.appendChild(clone);
+
+            originalEl.style.opacity = '0.25';
+            activeDragElement = { clone, originalEl };
+
+            window.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerup', onPointerUp);
+        }
+
+        function onPointerMove(e) {
+            if (!activeDragElement) return;
+            const { clone } = activeDragElement;
+            clone.style.left = `${e.clientX - dragOffsetX}px`;
+            clone.style.top = `${e.clientY - dragOffsetY}px`;
+
+            // Resaltar zona destino bajo el cursor
+            document.querySelectorAll('.drop-zone-active').forEach(el => el.classList.remove('drop-zone-active'));
+            const targetZone = getDropZoneAtPoint(e.clientX, e.clientY);
+            if (targetZone) {
+                targetZone.classList.add('drop-zone-active');
+            }
+        }
+
+        function onPointerUp(e) {
+            window.removeEventListener('pointermove', onPointerMove);
+            window.removeEventListener('pointerup', onPointerUp);
+
+            document.querySelectorAll('.drop-zone-active').forEach(el => el.classList.remove('drop-zone-active'));
+
+            if (!activeDragElement || !draggedCardId) return;
+
+            const { clone } = activeDragElement;
+            const dropZone = getDropZoneAtPoint(e.clientX, e.clientY);
+            const cardObj = appState.cards.find(c => c.id === draggedCardId);
+
+            if (dropZone && cardObj) {
+                const targetColId = dropZone.dataset.columnId;
+
+                if (targetColId === 'unassigned') {
+                    cardObj.columnId = 'unassigned';
+                    cardObj.x = 0;
+                    cardObj.y = 0;
+                } else {
+                    // Calcular coordenadas relativas dentro de la columna para colocar el post-it donde el usuario lo soltó
+                    const zoneRect = dropZone.getBoundingClientRect();
+                    let relX = e.clientX - zoneRect.left - dragOffsetX;
+                    let relY = e.clientY - zoneRect.top - dragOffsetY;
+
+                    // Mantener dentro de los márgenes visibles de la columna
+                    const maxX = Math.max(8, zoneRect.width - 150);
+                    const maxY = Math.max(8, zoneRect.height - 70);
+                    relX = Math.max(8, Math.min(relX, maxX));
+                    relY = Math.max(8, Math.min(relY, maxY));
+
+                    cardObj.columnId = targetColId;
+                    cardObj.x = Math.round(relX);
+                    cardObj.y = Math.round(relY);
+                }
+                saveState();
+            }
+
+            clone.remove();
+            activeDragElement = null;
+            draggedCardId = null;
+            renderAll();
+        }
+
+        function getDropZoneAtPoint(x, y) {
+            const elements = document.elementsFromPoint(x, y);
+            for (const el of elements) {
+                if (el.classList && el.classList.contains('column-drop-area')) {
+                    return el;
+                }
+                if (el.id === 'unassignedZone' || el.closest('#unassignedZone')) {
+                    return document.getElementById('unassignedZone');
+                }
+            }
+            return null;
+        }
+
+        // =====================================================================
+        // EVENTOS DE BOTONES Y MODALES
+        // =====================================================================
+        document.addEventListener('DOMContentLoaded', () => {
+            renderAll();
+
+            // 1. Toggle Grid
+            document.getElementById('btnToggleGrid').addEventListener('click', () => {
+                appState.showGrid = !appState.showGrid;
+                saveState();
+                applyGridState();
+            });
+
+            // 2. Restaurar Demo
+            document.getElementById('btnResetDemo').addEventListener('click', () => {
+                appState = JSON.parse(JSON.stringify(DEFAULT_STATE));
+                saveState();
+                renderAll();
+                showToast('Tablero restaurado con datos iniciales');
+            });
+
+            // -----------------------------------------------------------------
+            // MODAL 1: AGREGAR (+) / CSV
+            // -----------------------------------------------------------------
+            const addModal = document.getElementById('addMemberModal');
+            const tabSingle = document.getElementById('tabSingle');
+            const tabCsv = document.getElementById('tabCsv');
+            const singleForm = document.getElementById('singleMemberForm');
+            const csvSection = document.getElementById('csvImportSection');
+
+            const openAddModal = () => {
+                addModal.classList.remove('hidden');
+                addModal.classList.add('flex');
+                document.getElementById('memberNameInput').focus();
+            };
+
+            const closeAddModal = () => {
+                addModal.classList.add('hidden');
+                addModal.classList.remove('flex');
+            };
+
+            document.getElementById('btnOpenAddModal').addEventListener('click', openAddModal);
+            document.getElementById('closeAddModal').addEventListener('click', closeAddModal);
+            document.getElementById('cancelSingleBtn').addEventListener('click', closeAddModal);
+            document.getElementById('cancelCsvBtn').addEventListener('click', closeAddModal);
+
+            // Cambio de pestañas
+            tabSingle.addEventListener('click', () => {
+                tabSingle.classList.add('border-slate-900', 'text-slate-900');
+                tabSingle.classList.remove('border-transparent', 'text-slate-500');
+                tabCsv.classList.remove('border-slate-900', 'text-slate-900');
+                tabCsv.classList.add('border-transparent', 'text-slate-500');
+                singleForm.classList.remove('hidden');
+                csvSection.classList.add('hidden');
+            });
+
+            tabCsv.addEventListener('click', () => {
+                tabCsv.classList.add('border-slate-900', 'text-slate-900');
+                tabCsv.classList.remove('border-transparent', 'text-slate-500');
+                tabSingle.classList.remove('border-slate-900', 'text-slate-900');
+                tabSingle.classList.add('border-transparent', 'text-slate-500');
+                csvSection.classList.remove('hidden');
+                singleForm.classList.add('hidden');
+            });
+
+            // Crear tarjeta individual
+            singleForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const nameInput = document.getElementById('memberNameInput');
+                const name = nameInput.value.trim();
+                const category = document.querySelector('input[name="memberCategory"]:checked').value;
+
+                if (!name) return;
+
+                appState.cards.push({
+                    id: 'card-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
+                    name: name,
+                    category: category,
+                    columnId: 'unassigned',
+                    x: 0,
+                    y: 0
+                });
+
+                nameInput.value = '';
+                saveState();
+                renderAll();
+                closeAddModal();
+                showToast(`Tarjeta "${name}" (${CATEGORY_CONFIG[category].label}) agregada`);
+            });
+
+            // Descargar CSV de ejemplo
+            document.getElementById('btnDownloadSampleCsv').addEventListener('click', () => {
+                const sampleContent = "nombre,categoria\nluis,anfitrion\nmaria,lider\njuan,maestro\nsofia,ayuda\nandres,anfitrion";
+                const blob = new Blob([sampleContent], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'ejemplo_equipo.csv';
+                a.click();
+                URL.revokeObjectURL(url);
+            });
+
+            // Leer archivo CSV subido
+            document.getElementById('csvFileInput').addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (evt) => {
+                    document.getElementById('csvTextArea').value = evt.target.result;
+                };
+                reader.readAsText(file);
+            });
+
+            // Procesar CSV e importar todos
+            document.getElementById('btnProcessCsv').addEventListener('click', () => {
+                const rawText = document.getElementById('csvTextArea').value.trim();
+                if (!rawText) {
+                    showToast('Por favor sube un archivo CSV o pega los datos');
+                    return;
+                }
+
+                const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+                let importedCount = 0;
+
+                lines.forEach((line, idx) => {
+                    // Detectar separador coma o punto y coma
+                    const separator = line.includes(';') ? ';' : ',';
+                    const parts = line.split(separator).map(p => p.trim());
+                    if (parts.length < 2) return;
+
+                    const name = parts[0];
+                    const rawCat = parts[1];
+
+                    // Saltar fila de encabezado si dice "nombre,categoria"
+                    if (idx === 0 && name.toLowerCase() === 'nombre' && rawCat.toLowerCase().includes('cat')) {
+                        return;
+                    }
+
+                    if (name) {
+                        const normalizedCat = normalizeCategory(rawCat);
+                        appState.cards.push({
+                            id: 'card-' + Date.now() + '-' + idx + '-' + Math.random().toString(36).substr(2, 4),
+                            name: name,
+                            category: normalizedCat,
+                            columnId: 'unassigned',
+                            x: 0,
+                            y: 0
+                        });
+                        importedCount++;
+                    }
+                });
+
+                if (importedCount > 0) {
+                    document.getElementById('csvTextArea').value = '';
+                    document.getElementById('csvFileInput').value = '';
+                    saveState();
+                    renderAll();
+                    closeAddModal();
+                    showToast(`¡${importedCount} integrantes importados con éxito!`);
+                } else {
+                    showToast('No se encontraron registros válidos (formato: nombre,categoria)');
+                }
+            });
+
+            // -----------------------------------------------------------------
+            // MODAL 2: CUADRÍCULA + (CONFIGURAR COLUMNAS UNO POR UNO)
+            // -----------------------------------------------------------------
+            const gridModal = document.getElementById('gridColumnsModal');
+            const colCountInput = document.getElementById('columnCountInput');
+            const dynamicInputsContainer = document.getElementById('dynamicColumnInputsContainer');
+            const fieldsCountBadge = document.getElementById('fieldsCountBadge');
+
+            function generateDynamicColumnInputs(count) {
+                const safeCount = Math.max(1, Math.min(15, parseInt(count) || 1));
+                colCountInput.value = safeCount;
+                fieldsCountBadge.textContent = `${safeCount} ${safeCount === 1 ? 'columna' : 'columnas'}`;
+                dynamicInputsContainer.innerHTML = '';
+
+                for (let i = 0; i < safeCount; i++) {
+                    const palette = HEADER_PALETTE[i % HEADER_PALETTE.length];
+                    const existingTitle = appState.columns[i] ? appState.columns[i].title : `COLUMNA ${i + 1}`;
+
+                    const row = document.createElement('div');
+                    row.className = 'flex items-center gap-3 bg-slate-50 p-2.5 rounded-xl border border-slate-200';
+                    row.innerHTML = `
+                        <span class="w-7 h-7 rounded-lg flex items-center justify-center font-extrabold text-xs shrink-0 shadow-xs border border-slate-800/20" 
+                              style="background-color: ${palette.bg}; color: ${palette.text};">
+                            ${i + 1}
+                        </span>
+                        <div class="flex-1">
+                            <label class="block text-[11px] font-bold text-slate-500 uppercase">Título Columna ${i + 1}</label>
+                            <input type="text" class="col-title-field w-full bg-white px-3 py-1.5 rounded-lg border border-slate-300 focus:border-indigo-600 outline-none text-sm font-bold text-slate-800 uppercase" 
+                                   value="${escapeHtml(existingTitle)}" placeholder="Nombre de columna ${i + 1}">
+                        </div>
+                    `;
+                    dynamicInputsContainer.appendChild(row);
+                }
+            }
+
+            const openGridModal = () => {
+                gridModal.classList.remove('hidden');
+                gridModal.classList.add('flex');
+                generateDynamicColumnInputs(appState.columns.length || 5);
+            };
+
+            const closeGridModal = () => {
+                gridModal.classList.add('hidden');
+                gridModal.classList.remove('flex');
+            };
+
+            document.getElementById('btnOpenGridModal').addEventListener('click', openGridModal);
+            document.getElementById('closeGridModal').addEventListener('click', closeGridModal);
+            document.getElementById('cancelGridModalBtn').addEventListener('click', closeGridModal);
+
+            // Generar campos al cambiar el número o presionar "Aplicar #"
+            document.getElementById('btnGenerateColumnFields').addEventListener('click', () => {
+                generateDynamicColumnInputs(colCountInput.value);
+            });
+            colCountInput.addEventListener('change', () => {
+                generateDynamicColumnInputs(colCountInput.value);
+            });
+
+            // Guardar y dibujar las columnas en el whiteboard
+            document.getElementById('btnSaveColumns').addEventListener('click', () => {
+                const inputs = document.querySelectorAll('.col-title-field');
+                const newColumns = [];
+
+                inputs.forEach((inp, idx) => {
+                    const oldCol = appState.columns[idx];
+                    const title = inp.value.trim() || `COLUMNA ${idx + 1}`;
+                    newColumns.push({
+                        id: oldCol ? oldCol.id : `col-${Date.now()}-${idx}`,
+                        title: title.toUpperCase(),
+                        colorIndex: idx
+                    });
+                });
+
+                const validColIds = new Set(newColumns.map(c => c.id));
+                // Si se redujo el número de columnas, regresar tarjetas sobrantes a Sin Asignar
+                appState.cards.forEach(card => {
+                    if (card.columnId !== 'unassigned' && !validColIds.has(card.columnId)) {
+                        card.columnId = 'unassigned';
+                    }
+                });
+
+                appState.columns = newColumns;
+                saveState();
+                renderAll();
+                closeGridModal();
+                showToast(`Tablero actualizado con ${newColumns.length} columnas`);
+            });
+        });
+    </script>
+</body>
+</html>
